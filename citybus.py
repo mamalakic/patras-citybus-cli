@@ -34,6 +34,11 @@ os.makedirs(USER_DATA_DIR, exist_ok=True)
 DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 
+def current_api_day():
+    """Return today's API day index (0=Sunday ... 6=Saturday)."""
+    return datetime.datetime.now().isoweekday() % 7
+
+
 def _make_headers():
     return {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0",
@@ -94,7 +99,7 @@ def fetch_bus_times_live(stop):
 
 def load_config():
     """Load config from file, or return defaults."""
-    defaults = {'stop': 430, 'day': 5}
+    defaults = {'stop': 430, 'day': current_api_day()}
     if os.path.exists(CONFIG_FILE):
         try:
             with open(CONFIG_FILE, encoding='utf-8') as f:
@@ -125,6 +130,18 @@ def set_default_stop(stop_code):
 
 def set_default_day(day):
     """Set the default day in config."""
+    if day == 'today':
+        config = load_config()
+        config.pop('day', None)
+        save_config(config)
+        today = current_api_day()
+        print(Fore.GREEN + f"Default day set to today ({today} - {DAY_NAMES[today]})")
+        return
+    try:
+        day = int(day)
+    except ValueError:
+        print(Fore.RED + f"Error: Invalid day '{day}'")
+        sys.exit(1)
     if day < 0 or day > 6:
         print(Fore.RED + "Error: Day must be between 0 (Sunday) and 6 (Saturday)")
         sys.exit(1)
@@ -446,7 +463,7 @@ Notes:
     
     # day default
     day_default_parser = day_subparsers.add_parser('default', help='Set default day')
-    day_default_parser.add_argument('day_number', type=int, help='Day number (0=Sunday, ..., 6=Saturday)')
+    day_default_parser.add_argument('day_number', type=str, help='Day number (0=Sunday, ..., 6=Saturday) or "today"')
     
     # Bookmark subcommand
     bookmark_parser = subparsers.add_parser('bookmark', help='Manage bookmarked stops')
