@@ -30,6 +30,10 @@ STOPS_DATA_FILE = os.path.join(USER_DATA_DIR, 'stops_data.json')
 # Ensure user_data directory exists
 os.makedirs(USER_DATA_DIR, exist_ok=True)
 
+# API day index: 0=Sunday, 1=Monday, ..., 6=Saturday
+DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+
 def _make_headers():
     return {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0",
@@ -121,14 +125,13 @@ def set_default_stop(stop_code):
 
 def set_default_day(day):
     """Set the default day in config."""
-    if day < 1 or day > 7:
-        print(Fore.RED + "Error: Day must be between 1 (Monday) and 7 (Sunday)")
+    if day < 0 or day > 6:
+        print(Fore.RED + "Error: Day must be between 0 (Sunday) and 6 (Saturday)")
         sys.exit(1)
     config = load_config()
     config['day'] = day
     save_config(config)
-    day_names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-    print(Fore.GREEN + f"Default day set to {day} ({day_names[day-1]})")
+    print(Fore.GREEN + f"Default day set to {day} ({DAY_NAMES[day]})")
 
 
 def haversine_distance(lat1, lon1, lat2, lon2):
@@ -443,7 +446,7 @@ Notes:
     
     # day default
     day_default_parser = day_subparsers.add_parser('default', help='Set default day')
-    day_default_parser.add_argument('day_number', type=int, help='Day number (1=Monday, ..., 7=Sunday)')
+    day_default_parser.add_argument('day_number', type=int, help='Day number (0=Sunday, ..., 6=Saturday)')
     
     # Bookmark subcommand
     bookmark_parser = subparsers.add_parser('bookmark', help='Manage bookmarked stops')
@@ -464,11 +467,14 @@ Notes:
     
     # Main arguments (for default behavior)
     parser.add_argument('--stop', type=int, default=config['stop'], help=f'Stop ID (default: {config["stop"]})')
-    parser.add_argument('--day', type=int, default=config['day'], help=f'Day of week (1=Monday, ..., 7=Sunday, default: {config["day"]})')
+    parser.add_argument('--day', type=int, default=config['day'], help=f'Day of week (0=Sunday, ..., 6=Saturday, default: {config["day"]})')
     parser.add_argument('--live', action='store_true', help='Show live bus times instead of scheduled')
     parser.add_argument('--names', nargs='?', const=True, default=False, help='Print the stop code-to-name map. Filter by substring if given')
     
     args = parser.parse_args()
+
+    if args.command is None and not args.names and not args.live and not 0 <= args.day <= 6:
+        parser.error("--day must be between 0 (Sunday) and 6 (Saturday)")
 
     # Handle stop command
     if args.command == 'stop':
