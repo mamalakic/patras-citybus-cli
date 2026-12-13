@@ -38,3 +38,28 @@ chmod +x alias.sh  # Make the alias script executable
 ```
 
 Now you can use `citybus` as a command from any directory in Termux
+
+## Usage
+
+Live times are the default, and the stop code can be passed on its own:
+
+```bash
+citybus 214          # live times for stop 214
+citybus              # live times for your default stop
+citybus 214 -d 3     # timetable for stop 214 on Wednesday
+citybus --sched      # timetable for your default stop
+```
+
+`--live` and `--stop 214` still work if you prefer the long form.
+
+Other commands:
+
+```bash
+citybus stop default 214    # remember a default stop
+citybus day default today   # reset the default day to today
+citybus near 500            # stops within 500m (Termux location)
+citybus bookmark add 214    # save a stop
+citybus bookmark            # list saved stops
+citybus --names πλατεία     # find stops by name
+```
+

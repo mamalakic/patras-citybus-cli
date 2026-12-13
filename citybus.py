@@ -533,13 +533,36 @@ def list_bookmarks():
         print(Fore.GREEN + Back.BLACK + Style.BRIGHT + f"|{str(code):<{col_widths[0]}}|{name[:col_widths[1]]:<{col_widths[1]}}")
 
 
+KNOWN_COMMANDS = ('stop', 'day', 'bookmark', 'near')
+
+
+def normalize_args(argv):
+    """
+    Allow a bare stop code so `citybus 234` works.
+    Rewrites it to the equivalent `--stop 234`.
+    """
+    if not argv or argv[0] in KNOWN_COMMANDS:
+        return argv
+    if not re.fullmatch(r'\d+', argv[0]):
+        return argv
+    if any(arg == '--stop' or arg.startswith('--stop=') for arg in argv):
+        return argv
+    return ['--stop', argv[0], *argv[1:]]
+
+
 def main():
     init(autoreset=True)
     parser = argparse.ArgumentParser(
         description="Get Patras CityBus times for a stop and day.",
         epilog="""
+Examples:
+  citybus 234          live times for stop 234
+  citybus              live times for your default stop
+  citybus 234 -d 3     timetable for stop 234 on Wednesday
+  citybus --sched      timetable for your default stop
+
 Notes:
-- Live times require internet
+- Live times are shown by default, and require internet
 - Greek characters (UTF-8) supported
 - If the API is unavailable, the script falls back to archived data (debug mode)
         """,
@@ -585,13 +608,14 @@ Notes:
     
     # Main arguments (for default behavior)
     parser.add_argument('--stop', type=int, default=config['stop'], help=f'Stop ID (default: {config["stop"]})')
-    parser.add_argument('--day', type=int, default=config['day'], help=f'Day of week (0=Sunday, ..., 6=Saturday, default: {config["day"]})')
-    parser.add_argument('--live', action='store_true', help='Show live bus times instead of scheduled')
+    parser.add_argument('-d', '--day', type=int, default=None, help='Show the timetable for this day instead of live times (0=Sunday, ..., 6=Saturday)')
+    parser.add_argument('--sched', action='store_true', help='Show the timetable instead of live times')
+    parser.add_argument('-l', '--live', action='store_true', help='Show live bus times (this is the default)')
     parser.add_argument('--names', nargs='?', const=True, default=False, help='Print the stop code-to-name map. Filter by substring if given')
-    
-    args = parser.parse_args()
 
-    if args.command is None and not args.names and not args.live and not 0 <= args.day <= 6:
+    args = parser.parse_args(normalize_args(sys.argv[1:]))
+
+    if args.day is not None and not 0 <= args.day <= 6:
         parser.error("--day must be between 0 (Sunday) and 6 (Saturday)")
 
     # Handle stop command
@@ -646,12 +670,14 @@ Notes:
         print_stopname_map(stopname_map, query=query, distances=distances)
         return
 
-    # Default behavior: show bus times
-    if args.live:
+    # Default behavior: live by default, timetable when a day or --sched is given
+    scheduled = args.day is not None or args.sched
+    if args.live or not scheduled:
         bus_times = fetch_bus_times_live(args.stop)
         print_bus_times(bus_times, stop_code=args.stop)
     else:
-        bus_times = fetch_bus_times(args.stop, args.day)
+        day = args.day if args.day is not None else config['day']
+        bus_times = fetch_bus_times(args.stop, day)
         print_bus_times(bus_times)
 
 if __name__ == "__main__":
