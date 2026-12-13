@@ -155,9 +155,13 @@ def get_user_location():
     """
     Returns (latitude, longitude) tuple or None if location cannot be determined.
     """
+    if not shutil.which('termux-location'):
+        return None
+
     # Termux API (Android)
     try:
         import subprocess
+        print('Locating...')
         result = subprocess.run(['termux-location', '-p', 'gps'], 
                               capture_output=True, text=True, timeout=10)
         if result.returncode == 0:
@@ -331,7 +335,8 @@ def find_nearby_stops(max_distance_meters, user_lat=None, user_lon=None):
         location = get_user_location()
         if location is None:
             print(Fore.RED + "Error: Could not determine your location.")
-            print("Please provide your GPS coordinates or ensure you have internet access.")
+            print("Make sure Termux-API is installed and location permission is granted, "
+                  "or pass --lat and --lon.")
             sys.exit(1)
         user_lat, user_lon = location
     
