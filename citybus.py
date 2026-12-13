@@ -353,18 +353,21 @@ def print_nearby_stops(stops_with_distance):
     stops_with_distance: list of (stop_dict, distance_in_meters) tuples
     """
     init(autoreset=True)
-    col_names = ["Code", "Stop Name", "Distance"]
-    col_widths = [6, 32, 10]
+    col_names = ["Code", "Stop Name", "Lines", "Distance"]
+    col_widths = [6, 24, 22, 10]
     
     print(Fore.CYAN + Style.BRIGHT + f"Found {len(stops_with_distance)} nearby stops:")
-    print(Fore.YELLOW + Style.BRIGHT + f"|{col_names[0]:<{col_widths[0]}}|{col_names[1]:<{col_widths[1]}}|{col_names[2]:<{col_widths[2]}}")
+    print(Fore.YELLOW + Style.BRIGHT + f"|{col_names[0]:<{col_widths[0]}}|{col_names[1]:<{col_widths[1]}}|{col_names[2]:<{col_widths[2]}}|{col_names[3]:<{col_widths[3]}}")
     
     for stop, distance in stops_with_distance:
         code = str(stop['code'])
         name = stop['name'][:col_widths[1]]
+        lines = ",".join(str(line) for line in stop.get('lineCodes', [])) or "-"
+        if len(lines) > col_widths[2]:
+            lines = lines[:col_widths[2]].rsplit(',', 1)[0] + "+"
         dist_str = format_distance(distance)
 
-        print(Fore.GREEN + Back.BLACK + Style.BRIGHT + f"|{code:<{col_widths[0]}}|{name:<{col_widths[1]}}|{dist_str:<{col_widths[2]}}")
+        print(Fore.GREEN + Back.BLACK + Style.BRIGHT + f"|{code:<{col_widths[0]}}|{name:<{col_widths[1]}}|{lines:<{col_widths[2]}}|{dist_str:<{col_widths[3]}}")
 
 
 def compute_stop_distances(user_lat, user_lon, stops=None):
