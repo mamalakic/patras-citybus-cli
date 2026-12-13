@@ -257,14 +257,39 @@ def fetch_stop_to_name_map():
     
     return stop_map
 
+def _hex_to_rgb(color):
+    """Convert a #rrggbb color to an (r, g, b) tuple."""
+    try:
+        color = color.lstrip('#')
+        if len(color) != 6:
+            return None
+        return tuple(int(color[i:i + 2], 16) for i in (0, 2, 4))
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def style_line_code(code, line_color, text_color, width):
+    """Pad and color a line code with the colors supplied by the API."""
+    code = code.ljust(width)
+    bg = _hex_to_rgb(line_color)
+    fg = _hex_to_rgb(text_color) or (255, 255, 255)
+    if not bg:
+        return Style.BRIGHT + code + Style.NORMAL
+    return (
+        f"\x1b[38;2;{fg[0]};{fg[1]};{fg[2]}m"
+        f"\x1b[48;2;{bg[0]};{bg[1]};{bg[2]}m"
+        f"\x1b[1m{code}\x1b[0m"
+    )
+
+
 def print_bus_times(bus_times, stop_code=None):
     """
     Print bus times in a table, handling both scheduled and live formats.
     """
     init(autoreset=True)
     # Fixed widths for columns
-    col_names = ["mm:ss", "Time", "Line/Route"]
-    col_widths = [6, 5, 8, 24]  # Countdown, Time, Line, Route
+    col_names = ["mm:ss", "Time", "Line", "Line Name", "Route"]
+    col_widths = [6, 5, 8, 20, 22]  # Countdown, Time, Line, Line Name, Route
     if not bus_times:
         print(Fore.RED + Back.BLACK + Style.BRIGHT + "No bus times found.")
         return
@@ -279,12 +304,13 @@ def print_bus_times(bus_times, stop_code=None):
             stop_name = stopname_map.get(str(stop_code), f"Stop {stop_code}")
             print(Fore.CYAN + Back.BLACK + Style.BRIGHT + stop_name)
         # Header
-        print(Fore.YELLOW + Style.BRIGHT + f"|{'mm:ss':<{col_widths[0]}}|{'Time':<{col_widths[1]}}|{'Line':<{col_widths[2]}} {'Route':<{col_widths[3]}}")
+        print(Fore.YELLOW + Style.BRIGHT + f"|{'mm:ss':<{col_widths[0]}}|{'Time':<{col_widths[1]}}|{'Line':<{col_widths[2]}}|{'Line Name':<{col_widths[3]}}|{'Route':<{col_widths[4]}}")
         now = datetime.datetime.now()
         for v in vehicles:
             mins = v.get('departureMins', 'N/A')
             seconds = v.get('departureSeconds', 0)
             route = v.get('routeName', 'N/A')
+            line_name = str(v.get('lineName', 'N/A'))[:col_widths[3]]
             linecode = str(v.get('lineCode', ''))[:col_widths[2]]
             try:
                 total_seconds = int(mins) * 60 + int(seconds or 0)
@@ -304,23 +330,26 @@ def print_bus_times(bus_times, stop_code=None):
                 wait_str = 'N/A'
                 time_str = 'N/A'
                 color = Fore.WHITE + Style.BRIGHT
-            line_part = Style.BRIGHT + linecode.ljust(col_widths[2]) + Style.NORMAL
-            route_part = route[:col_widths[3]]
-            print(color + Back.BLACK + f"|{wait_str:>{col_widths[0]}}|{time_str:<{col_widths[1]}}|{line_part} {route_part:<{col_widths[3]}}")
+            line_part = style_line_code(linecode, v.get('lineColor'), v.get('lineTextColor'), col_widths[2])
+            route_part = route[:col_widths[4]]
+            print(color + Back.BLACK + f"|{wait_str:>{col_widths[0]}}|{time_str:<{col_widths[1]}}|" +
+                  line_part + color + Back.BLACK + f"|{line_name:<{col_widths[3]}}|{route_part:<{col_widths[4]}}")
         return
     # Scheduled format (list)
     stop = bus_times[0].get('stopName', 'N/A')
     print(Fore.CYAN + Back.BLACK + Style.BRIGHT + stop)
-    col_names = ["Time", "Line/Route"]
-    col_widths = [5, 8, 24]
-    print(Fore.YELLOW + Back.BLUE + Style.BRIGHT + f"|{'Time':<{col_widths[0]}}|{'Line':<{col_widths[1]}} {'Route':<{col_widths[2]}}")
+    col_names = ["Time", "Line", "Line Name", "Route"]
+    col_widths = [5, 8, 20, 22]
+    print(Fore.YELLOW + Back.BLUE + Style.BRIGHT + f"|{'Time':<{col_widths[0]}}|{'Line':<{col_widths[1]}}|{'Line Name':<{col_widths[2]}}|{'Route':<{col_widths[3]}}")
     for bus in bus_times:
         time = bus.get('tripTime', 'N/A')
         route = bus.get('routeName', 'N/A')
+        line_name = str(bus.get('lineName', 'N/A'))[:col_widths[2]]
         linecode = str(bus.get('lineCode', ''))[:col_widths[1]]
-        line_part = Style.BRIGHT + linecode.ljust(col_widths[1]) + Style.NORMAL
-        route_part = route[:col_widths[2]]
-        print(Fore.GREEN + Back.BLACK + Style.BRIGHT + f"|{time:<{col_widths[0]}}|{line_part} {route_part:<{col_widths[2]}}")
+        line_part = style_line_code(linecode, bus.get('lineColor'), bus.get('lineTextColor'), col_widths[1])
+        route_part = route[:col_widths[3]]
+        print(Fore.GREEN + Back.BLACK + Style.BRIGHT + f"|{time:<{col_widths[0]}}|" +
+              line_part + Fore.GREEN + Back.BLACK + Style.BRIGHT + f"|{line_name:<{col_widths[2]}}|{route_part:<{col_widths[3]}}")
 
 def print_stopname_map(stopname_map, query=None, distances=None):
     init(autoreset=True)
