@@ -414,6 +414,7 @@ def list_bookmarks():
 
 
 def main():
+    init(autoreset=True)
     parser = argparse.ArgumentParser(
         description="Get Patras CityBus times for a stop and day.",
         epilog="""
