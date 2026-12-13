@@ -263,8 +263,8 @@ def print_bus_times(bus_times, stop_code=None):
     """
     init(autoreset=True)
     # Fixed widths for columns
-    col_names = ["Mins", "Time", "Line/Route"]
-    col_widths = [4, 5, 8, 24]  # Mins, Time, Line, Route
+    col_names = ["mm:ss", "Time", "Line/Route"]
+    col_widths = [6, 5, 8, 24]  # Countdown, Time, Line, Route
     if not bus_times:
         print(Fore.RED + Back.BLACK + Style.BRIGHT + "No bus times found.")
         return
@@ -279,27 +279,34 @@ def print_bus_times(bus_times, stop_code=None):
             stop_name = stopname_map.get(str(stop_code), f"Stop {stop_code}")
             print(Fore.CYAN + Back.BLACK + Style.BRIGHT + stop_name)
         # Header
-        print(Fore.YELLOW + Style.BRIGHT + f"|{'Mins':<{col_widths[0]}}|{'Time':<{col_widths[1]}}|{'Line':<{col_widths[2]}} {'Route':<{col_widths[3]}}")
+        print(Fore.YELLOW + Style.BRIGHT + f"|{'mm:ss':<{col_widths[0]}}|{'Time':<{col_widths[1]}}|{'Line':<{col_widths[2]}} {'Route':<{col_widths[3]}}")
         now = datetime.datetime.now()
         for v in vehicles:
             mins = v.get('departureMins', 'N/A')
+            seconds = v.get('departureSeconds', 0)
             route = v.get('routeName', 'N/A')
             linecode = str(v.get('lineCode', ''))[:col_widths[2]]
-            if isinstance(mins, int) or (isinstance(mins, str) and str(mins).isdigit()):
-                mins_int = int(mins)
-                time_str = (now + datetime.timedelta(minutes=mins_int)).strftime('%H:%M')
-                if mins_int <= 5:
+            try:
+                total_seconds = int(mins) * 60 + int(seconds or 0)
+            except (TypeError, ValueError):
+                total_seconds = None
+            if total_seconds is not None:
+                total_seconds = max(total_seconds, 0)
+                wait_str = f"{total_seconds // 60}:{total_seconds % 60:02d}"
+                time_str = (now + datetime.timedelta(seconds=total_seconds)).strftime('%H:%M')
+                if total_seconds <= 5 * 60:
                     color = Fore.RED + Style.BRIGHT
-                elif mins_int <= 15:
+                elif total_seconds <= 15 * 60:
                     color = Fore.YELLOW + Style.BRIGHT
                 else:
                     color = Fore.GREEN + Style.BRIGHT
             else:
+                wait_str = 'N/A'
                 time_str = 'N/A'
                 color = Fore.WHITE + Style.BRIGHT
             line_part = Style.BRIGHT + linecode.ljust(col_widths[2]) + Style.NORMAL
             route_part = route[:col_widths[3]]
-            print(color + Back.BLACK + f"|{str(mins):>{col_widths[0]}}|{time_str:<{col_widths[1]}}|{line_part} {route_part:<{col_widths[3]}}")
+            print(color + Back.BLACK + f"|{wait_str:>{col_widths[0]}}|{time_str:<{col_widths[1]}}|{line_part} {route_part:<{col_widths[3]}}")
         return
     # Scheduled format (list)
     stop = bus_times[0].get('stopName', 'N/A')
