@@ -151,6 +151,13 @@ def haversine_distance(lat1, lon1, lat2, lon2):
     return c * r
 
 
+def format_distance(distance):
+    """Format a distance in meters for display."""
+    if distance < 1000:
+        return f"{int(distance)}m"
+    return f"{distance/1000:.2f}km"
+
+
 def get_user_location():
     """
     Returns (latitude, longitude) tuple or None if location cannot be determined.
@@ -284,16 +291,36 @@ def print_bus_times(bus_times, stop_code=None):
         route_part = route[:col_widths[2]]
         print(Fore.GREEN + Back.BLACK + Style.BRIGHT + f"|{time:<{col_widths[0]}}|{line_part} {route_part:<{col_widths[2]}}")
 
-def print_stopname_map(stopname_map, query=None):
-    from colorama import Fore, Back, Style, init
+def print_stopname_map(stopname_map, query=None, distances=None):
     init(autoreset=True)
-    col_names = ["Code", "Stop Name"]
-    col_widths = [6, 32]
-    print(Fore.YELLOW + Style.BRIGHT + f"|{col_names[0]:<{col_widths[0]}}|{col_names[1]:<{col_widths[1]}}")
-    for code, name in stopname_map.items():
-        if query and query.lower() not in name.lower():
-            continue
-        print(Fore.GREEN + Back.BLACK + Style.BRIGHT + f"|{code:<{col_widths[0]}}|{name[:col_widths[1]]:<{col_widths[1]}}")
+    entries = [
+        (code, name) for code, name in stopname_map.items()
+        if not query or query.lower() in name.lower()
+    ]
+    if distances is not None:
+        entries.sort(key=lambda item: distances.get(item[0], math.inf))
+
+    if not entries:
+        print(Fore.YELLOW + "No stops matched.")
+        return
+
+    print(Fore.CYAN + Style.BRIGHT + f"{len(entries)} stops" +
+          (" (nearest first)" if distances is not None else ""))
+
+    col_names = ["Code", "Stop Name", "Distance"] if distances is not None else ["Code", "Stop Name"]
+    col_widths = [6, 32, 10] if distances is not None else [6, 32]
+    header = f"|{col_names[0]:<{col_widths[0]}}|{col_names[1]:<{col_widths[1]}}"
+    if distances is not None:
+        header += f"|{col_names[2]:<{col_widths[2]}}"
+    print(Fore.YELLOW + Style.BRIGHT + header)
+
+    for code, name in entries:
+        row = f"|{code:<{col_widths[0]}}|{name[:col_widths[1]]:<{col_widths[1]}}"
+        if distances is not None:
+            distance = distances.get(code)
+            dist_str = format_distance(distance) if distance is not None else "-"
+            row += f"|{dist_str:<{col_widths[2]}}"
+        print(Fore.GREEN + Back.BLACK + Style.BRIGHT + row)
 
 
 def print_nearby_stops(stops_with_distance):
@@ -311,14 +338,30 @@ def print_nearby_stops(stops_with_distance):
     for stop, distance in stops_with_distance:
         code = str(stop['code'])
         name = stop['name'][:col_widths[1]]
-        
-        # Format distance
-        if distance < 1000:
-            dist_str = f"{int(distance)}m"
-        else:
-            dist_str = f"{distance/1000:.2f}km"
-        
+        dist_str = format_distance(distance)
+
         print(Fore.GREEN + Back.BLACK + Style.BRIGHT + f"|{code:<{col_widths[0]}}|{name:<{col_widths[1]}}|{dist_str:<{col_widths[2]}}")
+
+
+def compute_stop_distances(user_lat, user_lon, stops=None):
+    """
+    Return a dict mapping stop code to distance in meters from the user.
+    Stops with missing or invalid coordinates are omitted.
+    """
+    if stops is None:
+        stops = fetch_stops_data()
+
+    distances = {}
+    for stop in stops:
+        try:
+            distances[str(stop['code'])] = haversine_distance(
+                user_lat, user_lon,
+                float(stop['latitude']), float(stop['longitude'])
+            )
+        except (KeyError, ValueError, TypeError):
+            # Skip stops with invalid coordinates
+            continue
+    return distances
 
 
 def find_nearby_stops(max_distance_meters, user_lat=None, user_lon=None):
@@ -337,25 +380,18 @@ def find_nearby_stops(max_distance_meters, user_lat=None, user_lon=None):
     
     print(Fore.CYAN + f"Your location: {user_lat:.6f}, {user_lon:.6f}")
     
-    # Fetch all stops data
+    # Fetch all stops data and calculate distances
     stops = fetch_stops_data()
+    distances = compute_stop_distances(user_lat, user_lon, stops=stops)
     
-    # Calculate distances and filter
-    nearby_stops = []
-    for stop in stops:
-        try:
-            stop_lat = float(stop['latitude'])
-            stop_lon = float(stop['longitude'])
-            distance = haversine_distance(user_lat, user_lon, stop_lat, stop_lon)
-            
-            if distance <= max_distance_meters:
-                nearby_stops.append((stop, distance))
-        except (KeyError, ValueError, TypeError):
-            # Skip stops with invalid coordinates
-            continue
+    nearby_stops = [
+        (stop, distances[str(stop['code'])])
+        for stop in stops
+        if distances.get(str(stop['code']), math.inf) <= max_distance_meters
+    ]
     
     # Sort by distance
-    nearby_stops.sort(key=lambda x: x[1])
+    nearby_stops.sort(key=lambda item: item[1])
     
     return nearby_stops
 
@@ -510,12 +546,16 @@ Notes:
 
     # Handle --names flag
     if args.names:
-        stopname_map = fetch_stop_to_name_map()
-        if isinstance(args.names, str):
-            query = args.names
-            print_stopname_map(stopname_map, query=query)
+        location = get_user_location()
+        distances = None
+        if location:
+            stops = fetch_stops_data()
+            stopname_map = {str(stop['code']): stop['name'] for stop in stops}
+            distances = compute_stop_distances(location[0], location[1], stops=stops)
         else:
-            print_stopname_map(stopname_map)
+            stopname_map = fetch_stop_to_name_map()
+        query = args.names if isinstance(args.names, str) else None
+        print_stopname_map(stopname_map, query=query, distances=distances)
         return
 
     # Default behavior: show bus times
